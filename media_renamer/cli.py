@@ -36,17 +36,29 @@ EXAMPLES = r"""examples:
 
 
 def _parse_tags(text: str) -> tuple[str, ...]:
-    tags = tuple(tag.strip().lower() for tag in text.split(","))
-    unknown = [tag for tag in tags if tag not in TAGS]
-    if unknown:
-        raise argparse.ArgumentTypeError(f"unknown tags: {', '.join(unknown)}")
-    return tags
+    tags = []
+    for part in text.slit(","):
+        tag = part.strip().lower()
+        if tag not in TAGS:
+            raise argparse.ArgumentTypeError(f"unknown tag: {tag}")
+        tags.append(tag)
+    return tuple(tags)
 
 
 def _add_library_options(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("libraries")
-    group.add_argument("--movies", type=Path, metavar="FOLDER", help="movie library")
-    group.add_argument("--tv", type=Path, metavar="FOLDER", help="TV library")
+    group.add_argument(
+        "--movies",
+        type=Path,
+        metavar="FOLDER",
+        help="movie library",
+    )
+    group.add_argument(
+        "--tv",
+        type=Path,
+        metavar="FOLDER",
+        help="TV library",
+    )
 
 
 def _add_filename_options(parser: argparse.ArgumentParser) -> None:
@@ -73,7 +85,11 @@ def _add_filename_options(parser: argparse.ArgumentParser) -> None:
 
 def _add_safety_options(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("safety")
-    group.add_argument("--dry-run", action="store_true", help="only preview")
+    group.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="only preview",
+    )
     group.add_argument(
         "--undo",
         action="store_true",
@@ -268,5 +284,12 @@ def main(argv: list[str] | None = None) -> int:
     for kind in PLANNERS:
         root = getattr(args, kind)
         if root:
-            status |= _rename_library(root, kind, find, naming, args.dry_run, cache)
+            status |= _rename_library(
+                root,
+                kind,
+                find,
+                naming,
+                args.dry_run,
+                cache,
+            )
     return status
