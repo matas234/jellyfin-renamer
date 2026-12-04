@@ -12,6 +12,7 @@ from media_renamer.plan import (
     build_video_stem,
     find_ready_entries,
 )
+from media_renamer.progress import report_progress
 from media_renamer.tmdb import LookupFailed
 
 SEASON_FOLDER = re.compile(r"(?i)^(?:S|SE|Season ?)(\d{1,2})$")
@@ -128,7 +129,7 @@ def plan_shows(
     naming: Naming,
 ) -> Plan:
     plan = Plan()
-    for path in find_ready_entries(root, plan):
+    for path in report_progress(find_ready_entries(root, plan)):
         try:
             name = build_proper_name(path, "tv", find)
         except (LookupFailed, OSError) as error:

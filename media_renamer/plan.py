@@ -6,7 +6,7 @@ from pathlib import Path
 
 from media_renamer import names
 from media_renamer.media_info import (
-    TAGS,
+    DEFAULT_TAGS,
     InfoReader,
     build_label,
     read_info_from_name,
@@ -20,7 +20,7 @@ Finder = Callable[[Kind, names.Guess], Match]
 class Naming:
     # "keep" leaves filenames alone, "info" adds details, "clean" drops them.
     files: str = "keep"
-    tags: tuple[str, ...] = TAGS
+    tags: tuple[str, ...] = DEFAULT_TAGS
     read_info: InfoReader = read_info_from_name
 
 

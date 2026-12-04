@@ -7,7 +7,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-TAGS = ("resolution", "video", "audio")
+DEFAULT_TAGS = ("resolution", "video", "audio")
+TAGS = (*DEFAULT_TAGS, "language")
 
 RESOLUTION = re.compile(r"(?i)\b(2160p|1080p|720p|576p|480p)\b")
 VIDEO_CODEC = re.compile(r"(?i)\b(x26[45]|h[ .]?26[45]|HEVC|AVC|AV1|VC-1)\b")
@@ -29,6 +30,7 @@ class MediaInfo:
     resolution: str | None = None
     video: str | None = None
     audio: str | None = None
+    language: str | None = None
 
 
 InfoReader = Callable[[Path], MediaInfo]
@@ -118,6 +120,31 @@ def _name_video_codec(stream: dict[str, object]) -> str | None:
     return VIDEO_NAMES.get(codec, codec.upper()) or None
 
 
+def _is_commentary(stream: dict[str, object]) -> bool:
+    disposition = stream.get("disposition", {})
+    title = stream.get("tags", {}).get("title", "")
+    return bool(disposition.get("comment")) or "commentary" in title.lower()
+
+
+def _find_audio_tracks(
+    streams: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    audio = [stream for stream in streams if stream.get("codec_type") == "audio"]
+    return [stream for stream in audio if not _is_commentary(stream)]
+
+
+def _name_language(stream: dict[str, object]) -> str | None:
+    code = stream.get("tags", {}).get("language", "")
+    # "und" is the code for an undetermined language.
+    if code == "und":
+        return None
+    return code.upper() or None
+
+
+def _drop_repeats(values: list[str | None]) -> list[str]:
+    return list(dict.fromkeys(value for value in values if value))
+
+
 def _name_audio(stream: dict[str, object]) -> str | None:
     codec = str(stream.get("codec_name", ""))
     profile = str(stream.get("profile", ""))
@@ -132,11 +159,14 @@ def _name_audio(stream: dict[str, object]) -> str | None:
 def read_info_with_ffprobe(path: Path) -> MediaInfo:
     streams = _run_ffprobe(path)
     video = _find_stream(streams, "video")
-    audio = _find_stream(streams, "audio")
+    tracks = _find_audio_tracks(streams)
+    formats = _drop_repeats([_name_audio(track) for track in tracks])
+    languages = _drop_repeats([_name_language(track) for track in tracks])
     return MediaInfo(
         _name_resolution(video),
         _name_video_codec(video),
-        _name_audio(audio),
+        " + ".join(formats) or None,
+        " ".join(languages) or None,
     )
 
 
@@ -144,12 +174,11 @@ INFO_READERS = {"name": read_info_from_name, "ffprobe": read_info_with_ffprobe}
 
 
 def build_label(info: MediaInfo, tags: tuple[str, ...]) -> str:
-    """Join the wanted details, leaving out unknown ones.
+    """Bracket each wanted detail, leaving out unknown ones.
 
     Example:
         MediaInfo("1080p", "x265", None), ("resolution", "video", "audio")
-        -> [1080p x265]
+        -> [1080p][x265]
     """
     values = asdict(info)
-    details = _join_found([values[tag] for tag in tags])
-    return f"[{details}]" if details else ""
+    return "".join(f"[{values[tag]}]" for tag in tags if values[tag])
