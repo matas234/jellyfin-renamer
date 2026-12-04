@@ -5,9 +5,38 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from media_renamer import names
+from media_renamer.media_info import (
+    TAGS,
+    InfoReader,
+    build_label,
+    read_info_from_name,
+)
 from media_renamer.tmdb import Kind, LookupFailed, Match
 
 Finder = Callable[[Kind, names.Guess], Match]
+
+
+@dataclass(frozen=True)
+class Naming:
+    # "keep" leaves filenames alone, "info" adds details, "clean" drops them.
+    files: str = "keep"
+    tags: tuple[str, ...] = TAGS
+    read_info: InfoReader = read_info_from_name
+
+
+def build_video_stem(
+    video: Path,
+    name: str,
+    naming: Naming,
+    edition: str | None = None,
+) -> str:
+    label = ""
+    if naming.files == "info":
+        label = build_label(naming.read_info(video), naming.tags)
+    details = " ".join(part for part in (edition, label) if part)
+    if not details:
+        return name
+    return f"{name} - {details}"
 
 
 @dataclass(frozen=True)

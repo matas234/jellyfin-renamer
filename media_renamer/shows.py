@@ -4,7 +4,14 @@ import re
 from pathlib import Path
 
 from media_renamer import names
-from media_renamer.plan import Finder, Plan, build_proper_name, find_ready_entries
+from media_renamer.plan import (
+    Finder,
+    Naming,
+    Plan,
+    build_proper_name,
+    build_video_stem,
+    find_ready_entries,
+)
 from media_renamer.tmdb import LookupFailed
 
 SEASON_FOLDER = re.compile(r"(?i)^(?:S|SE|Season ?)(\d{1,2})$")
@@ -54,25 +61,40 @@ def _should_keep_filename(
     return _is_already_filed(path, title)
 
 
+def _find_episode_video(
+    subtitle: Path,
+    episode: names.Episode,
+) -> Path | None:
+    for path in sorted(subtitle.parent.iterdir()):
+        is_video = path.suffix.lower() in names.VIDEO_SUFFIXES
+        if is_video and names.parse_episode(path.stem) == episode:
+            return path
+    return None
+
+
 def _build_episode_filename(
     path: Path,
     name: str,
     episode: names.Episode,
+    naming: Naming,
 ) -> str:
     title = _remove_year_from_name(name)
-    if _should_keep_filename(path, title, episode):
+    if naming.files == "keep" or _should_keep_filename(path, title, episode):
         return path.name
-    stem = f"{title} {episode.code}"
-    is_subtitle = path.suffix.lower() in names.SUBTITLE_SUFFIXES
-    if is_subtitle:
-        stem += names.build_subtitle_suffix(path.stem)
-    return f"{stem}{path.suffix}"
+    base = f"{title} {episode.code}"
+    if path.suffix.lower() not in names.SUBTITLE_SUFFIXES:
+        return f"{build_video_stem(path, base, naming)}{path.suffix}"
+    # A subtitle must carry the same details as its video to stay matched.
+    video = _find_episode_video(path, episode)
+    stem = build_video_stem(video, base, naming) if video else base
+    return f"{stem}{names.build_subtitle_suffix(path.stem)}{path.suffix}"
 
 
 def _plan_episode_move(
     path: Path,
     target: Path,
     name: str,
+    naming: Naming,
     plan: Plan,
 ) -> None:
     episode = names.parse_episode(path.stem)
@@ -80,7 +102,12 @@ def _plan_episode_move(
         plan.skip(path, "no SxxEyy in the filename")
         return
     season = target / f"Season {episode.season:02}"
-    plan.move(path, season / _build_episode_filename(path, name, episode))
+    try:
+        filename = _build_episode_filename(path, name, episode, naming)
+    except OSError as error:
+        plan.skip(path, str(error))
+        return
+    plan.move(path, season / filename)
 
 
 def _plan_extras_moves(
@@ -95,7 +122,11 @@ def _plan_extras_moves(
             plan.move(path, target / path.name)
 
 
-def plan_shows(root: Path, find: Finder) -> Plan:
+def plan_shows(
+    root: Path,
+    find: Finder,
+    naming: Naming,
+) -> Plan:
     plan = Plan()
     for path in find_ready_entries(root, plan):
         try:
@@ -105,10 +136,10 @@ def plan_shows(root: Path, find: Finder) -> Plan:
             continue
         target = root / name
         if path.is_file():
-            _plan_episode_move(path, target, name, plan)
+            _plan_episode_move(path, target, name, naming, plan)
             continue
         for media in _find_episode_files(path):
-            _plan_episode_move(media, target, name, plan)
+            _plan_episode_move(media, target, name, naming, plan)
         if str(path) != str(target):
             _plan_extras_moves(path, target, plan)
     return plan
