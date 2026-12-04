@@ -8,8 +8,7 @@ from media_renamer.plan import Move
 
 def _is_taken(move: Move) -> bool:
     # Windows treats a case-only rename as the same, existing file.
-    target = move.target
-    return target.exists() and not target.samefile(move.source)
+    return move.target.exists() and not move.target.samefile(move.source)
 
 
 def _remove_empty(folder: Path, root: Path) -> None:

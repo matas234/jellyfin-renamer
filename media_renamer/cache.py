@@ -11,7 +11,13 @@ from media_renamer.plan import Finder
 from media_renamer.tmdb import Kind, Match
 
 # Raise this when what gets stored, or how it is read, changes.
-VERSION = 1
+CACHE_VERSION = 1
+
+EMPTY_CACHE = {
+    "version": CACHE_VERSION,
+    "tmdb": {},
+    "ffprobe": {},
+}
 
 
 def find_cache_path() -> Path:
@@ -21,17 +27,14 @@ def find_cache_path() -> Path:
 
 
 def _load(path: Path) -> dict:
-    empty = {
-        "version": VERSION,
-        "tmdb": {},
-        "ffprobe": {},
-    }
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(
+            path.read_text(encoding="utf-8"),
+        )
     except (OSError, ValueError):
-        return empty
-    if not isinstance(data, dict) or data.get("version") != VERSION:
-        return empty
+        return EMPTY_CACHE
+    if not isinstance(data, dict) or data.get("version") != CACHE_VERSION:
+        return EMPTY_CACHE
     return data
 
 
@@ -43,7 +46,10 @@ class Cache:
     def save(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self._data), encoding="utf-8")
+            self.path.write_text(
+                json.dumps(self._data),
+                encoding="utf-8",
+            )
         except OSError as error:
             print(f"could not save the cache: {error}")
 

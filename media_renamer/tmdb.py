@@ -28,20 +28,43 @@ class LookupFailed(Exception):
 
 
 def _normalize_title(title: str) -> str:
-    plain = unicodedata.normalize("NFKD", title).casefold().replace("&", "and")
+    plain = (
+        unicodedata
+        # split accents from their letters
+        .normalize("NFKD", title)
+        .casefold()  # ignore upper and lower case
+        .replace("&", "and")  # match either spelling
+    )
     PUNCTUATION_PATTERN = r"[\W_]+"
     return re.sub(PUNCTUATION_PATTERN, "", plain)
 
 
 def _parse_search_result(item: dict[str, object]) -> Match | None:
-    date = str(item.get("release_date") or item.get("first_air_date") or "")
-    title = str(item.get("title") or item.get("name") or "")
-    original = str(item.get("original_title") or item.get("original_name") or "")
+    date = str(
+        item.get("release_date")  # movies
+        or item.get("first_air_date")  # shows
+        or ""
+    )
+    title = str(
+        item.get("title")  # movies
+        or item.get("name")  # shows
+        or ""
+    )
+    original = str(
+        item.get("original_title")  # movies
+        or item.get("original_name")  # shows
+        or ""
+    )
     if not date or not title:
         return None
     votes = item.get("vote_count")
     count = votes if isinstance(votes, int) else 0
-    return Match(title, int(date[:4]), original, count)
+    return Match(
+        title,
+        int(date[:4]),
+        original,
+        count,
+    )
 
 
 def _is_exact_title_match(match: Match, key: str) -> bool:
@@ -57,6 +80,17 @@ def _top_match_is_dominant(ranked: list[Match]) -> bool:
     return best.votes >= votes_needed
 
 
+def _is_confident(ranked: list[Match], titles_are_exact: bool) -> bool:
+    # Only one candidate, so there is nothing to confuse it with.
+    if len(ranked) == 1:
+        return True
+    # Several candidates and none has your exact title: don't guess.
+    if not titles_are_exact:
+        return False
+    # Several share the title: the top one needs far more votes than the next.
+    return _top_match_is_dominant(ranked)
+
+
 def _describe_candidates(ranked: list[Match]) -> str:
     if not ranked:
         return "nothing"
@@ -64,20 +98,29 @@ def _describe_candidates(ranked: list[Match]) -> str:
     return ", ".join(labels)
 
 
+def _filter_by_year(matches: list[Match], year: int) -> list[Match]:
+    same_year = [match for match in matches if match.year == year]
+    if same_year:
+        return same_year
+    # Release years often differ by one between sources.
+    return [match for match in matches if abs(match.year - year) <= 1]
+
+
 def choose_best_match(wanted: Guess, matches: list[Match]) -> Match:
     if wanted.year:
-        matches = [m for m in matches if abs(m.year - wanted.year) <= 1]
-        exact_year = [m for m in matches if m.year == wanted.year]
-        matches = exact_year or matches
+        matches = _filter_by_year(matches, wanted.year)
     key = _normalize_title(wanted.title)
-    exact = [m for m in matches if _is_exact_title_match(m, key)]
-    ranked = sorted(exact or matches, key=lambda m: m.votes, reverse=True)
-    if len(ranked) == 1:
+    exact_titles = [match for match in matches if _is_exact_title_match(match, key)]
+    candidates = exact_titles or matches
+    ranked = sorted(
+        candidates,
+        key=lambda match: match.votes,
+        reverse=True,
+    )
+    if _is_confident(ranked, bool(exact_titles)):
         return ranked[0]
-    if exact and _top_match_is_dominant(ranked):
-        return ranked[0]
-    candidates = _describe_candidates(ranked)
-    raise LookupFailed(f"no confident TMDB match, found: {candidates}")
+    found = _describe_candidates(ranked)
+    raise LookupFailed(f"no confident TMDB match, found: {found}")
 
 
 class Tmdb:
