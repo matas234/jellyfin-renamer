@@ -37,7 +37,7 @@ EXAMPLES = r"""examples:
 
 def _parse_tags(text: str) -> tuple[str, ...]:
     tags = []
-    for part in text.slit(","):
+    for part in text.split(","):
         tag = part.strip().lower()
         if tag not in TAGS:
             raise argparse.ArgumentTypeError(f"unknown tag: {tag}")
