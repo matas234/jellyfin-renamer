@@ -107,3 +107,33 @@ def test_info_mode_matches_episode_subtitle(tmp_path: Path) -> None:
         "Show (2020)/Season 01/Show S01E01 - [720p][x264].mkv",
         "Show (2020)/Season 01/Show S01E01 - [720p][x264].srt",
     ]
+
+
+def test_outdated_movie_label_is_rebuilt(tmp_path: Path) -> None:
+    folder = "Quarry (1979)"
+    make(tmp_path, f"{folder}/Quarry (1979) - [1080p][ENG].mkv")
+    naming = Naming("info", ("resolution",))
+    plan = plan_movies(tmp_path, finder("Quarry", 1979), naming)
+    assert apply(plan.moves, tmp_path) == []
+    assert tree(tmp_path) == [f"{folder}/Quarry (1979) - [1080p].mkv"]
+
+
+def test_movie_bonus_folders_are_renamed(tmp_path: Path) -> None:
+    folder = "Quarry 1979 1080p"
+    make(tmp_path, f"{folder}/a.mkv", f"{folder}/Quarry.EXTRAS-Grp/Chat.mkv")
+    make(tmp_path, f"{folder}/Quarry.Featurette-Grp/Set.mkv")
+    plan = plan_movies(tmp_path, finder("Quarry", 1979), Naming())
+    assert apply(plan.moves, tmp_path) == []
+    assert tree(tmp_path) == [
+        "Quarry (1979)/a.mkv",
+        "Quarry (1979)/extras/Chat.mkv",
+        "Quarry (1979)/featurettes/Set.mkv",
+    ]
+
+
+def test_clashing_bonus_folders_are_skipped(tmp_path: Path) -> None:
+    folder = "Quarry (1979)"
+    make(tmp_path, f"{folder}/Extras One/a.mkv", f"{folder}/Extras Two/b.mkv")
+    plan = plan_movies(tmp_path, finder("Quarry", 1979), Naming())
+    assert plan.moves == []
+    assert len(plan.skipped) == 2

@@ -13,6 +13,8 @@ python -m media_renamer --help
   and lists the candidates. Add the year to the name and run again.
 - It renames `S01` and `Specials` folders to `Season 01` and `Season 00`.
 - It moves extras folders with their movie or show.
+- Inside a movie folder, it renames a folder such as `Film.Extras-GRP` to
+  `extras`, and does the same for `featurettes`.
 - It skips items with unfinished downloads.
 - It never overwrites a file.
 

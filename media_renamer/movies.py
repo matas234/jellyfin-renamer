@@ -1,5 +1,6 @@
 """Plan renames for a movie library."""
 
+import re
 from pathlib import Path
 
 from media_renamer import names
@@ -13,6 +14,8 @@ from media_renamer.plan import (
 )
 from media_renamer.progress import report_progress
 from media_renamer.tmdb import LookupFailed
+
+BONUS_FOLDER = re.compile(r"(?i)(?<![a-z])(extra|featurette)s?(?![a-z])")
 
 
 def _find_files_by_suffix(folder: Path, suffixes: set[str]) -> list[Path]:
@@ -39,9 +42,6 @@ def _plan_video_move(
     naming: Naming,
     plan: Plan,
 ) -> str:
-    # A name like "Title (Year) - 4K" is already a labelled version.
-    if video.stem.startswith(f"{name} - "):
-        return video.stem
     edition = _find_movie_edition(folder, video)
     stem = build_video_stem(video, name, naming, edition)
     plan.move(video, folder / f"{stem}{video.suffix}")
@@ -80,6 +80,31 @@ def _plan_loose_file(
     plan.move(path, path.parent / name / filename)
 
 
+def _find_bonus_folders(folder: Path) -> dict[str, list[Path]]:
+    """Group subfolders by the name Jellyfin expects, "extras" or "featurettes"."""
+    found: dict[str, list[Path]] = {}
+    for path in sorted(folder.iterdir()):
+        match = BONUS_FOLDER.search(path.name)
+        if match and path.is_dir():
+            found.setdefault(f"{match[1].lower()}s", []).append(path)
+    return found
+
+
+def _plan_bonus_folder_renames(folder: Path, plan: Plan) -> None:
+    for wanted, sources in _find_bonus_folders(folder).items():
+        if len(sources) > 1:
+            for source in sources:
+                plan.skip(source, f'several folders would become "{wanted}"')
+            continue
+        # Jellyfin ignores case, so "Extras" is already fine.
+        if sources[0].name.lower() == wanted:
+            continue
+        if (folder / wanted).exists():
+            plan.skip(sources[0], f'"{wanted}" already exists')
+            continue
+        plan.move(sources[0], folder / wanted)
+
+
 def _plan_movie(
     path: Path,
     name: str,
@@ -91,6 +116,7 @@ def _plan_movie(
         return
     if naming.files != "keep":
         _plan_files_inside_folder(path, name, naming, plan)
+    _plan_bonus_folder_renames(path, plan)
     plan.move(path, path.parent / name)
 
 
