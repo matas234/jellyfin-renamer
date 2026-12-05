@@ -1,6 +1,7 @@
 """Command line interface: preview first, rename on confirmation."""
 
 import argparse
+import io
 import os
 import re
 import shutil
@@ -231,7 +232,7 @@ def _read_tmdb_api_key() -> str:
 
 def _prevent_console_encoding_errors() -> None:
     # Titles can hold characters the Windows console cannot encode.
-    if hasattr(sys.stdout, "reconfigure"):
+    if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="replace")
 
 
