@@ -10,6 +10,7 @@ from media_renamer.plan import Move, Plan
 GREY = "\033[90m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
+BLUE = "\033[34m"
 RESET = "\033[0m"
 ARROW = "--->"
 
@@ -23,6 +24,7 @@ class Node:
     # Several old folders can merge into one new folder.
     old_names: list[str] = field(default_factory=list)
     skip_reason: str | None = None
+    moved_in: bool = False
     children: dict[str, "Node"] = field(default_factory=dict)
 
     def child(self, name: str) -> "Node":
@@ -58,6 +60,7 @@ def _add_move(tree: Node, old: Path, new: Path, is_folder: bool) -> None:
     leaf = node.child(new.name)
     leaf.is_folder = leaf.is_folder or is_folder
     leaf.remember_old_name(old.name)
+    leaf.moved_in = len(old.parts) < len(new.parts)
 
 
 def _add_skipped(tree: Node, path: Path, reason: str, is_folder: bool) -> None:
@@ -127,12 +130,34 @@ def _draw_children(node: Node, indent: str, use_colour: bool) -> list[str]:
     return lines
 
 
+def _find_loose_file(folder: Node) -> Node | None:
+    if folder.old_names or len(folder.children) != 1:
+        return None
+    (child,) = folder.children.values()
+    return child if child.moved_in and not child.is_folder else None
+
+
+def _draw_loose_file(folder: Node, file: Node, use_colour: bool) -> list[str]:
+    """Join a loose file to the folder it will move into."""
+    first, *rest = _describe(file, use_colour)
+    folder_name = _paint(folder.name, BLUE, use_colour)
+    below = [f"    {line}" for line in rest]
+    return [folder_name, "|", f"`-- {first}", *below]
+
+
+def _draw_entry(entry: Node, use_colour: bool) -> list[str]:
+    loose_file = _find_loose_file(entry)
+    if loose_file:
+        return _draw_loose_file(entry, loose_file, use_colour)
+    children = _draw_children(entry, "", use_colour)
+    return [*_describe(entry, use_colour), *children]
+
+
 def draw_tree(tree: Node, use_colour: bool) -> list[str]:
     lines = []
     for entry in _sorted_children(tree):
         lines.append("")
-        lines.extend(_describe(entry, use_colour))
-        lines.extend(_draw_children(entry, "", use_colour))
+        lines.extend(_draw_entry(entry, use_colour))
     return lines
 
 

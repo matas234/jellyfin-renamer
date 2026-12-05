@@ -5,7 +5,7 @@ import pytest
 from helpers import CLEAN, finder, make
 
 from media_renamer.movies import plan_movies
-from media_renamer.plan import Plan
+from media_renamer.plan import Naming, Plan
 from media_renamer.preview import build_summary, build_tree, draw_tree
 from media_renamer.progress import build_progress_line, report_progress
 from media_renamer.shows import plan_shows
@@ -59,6 +59,28 @@ def test_preview_shows_files_under_the_renamed_movie_folder(tmp_path: Path) -> N
         "|",
         "`-- a.mkv",
         "           ---> Quarry (1979).mkv",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("naming", "file_lines"),
+    [
+        (CLEAN, ["`-- quarry.1979.mkv", "           ---> Quarry (1979).mkv"]),
+        (Naming(), ["`-- quarry.1979.mkv"]),
+    ],
+)
+def test_preview_joins_a_loose_file_to_its_folder(
+    tmp_path: Path,
+    naming: Naming,
+    file_lines: list[str],
+) -> None:
+    make(tmp_path, "quarry.1979.mkv")
+    plan = plan_movies(tmp_path, finder("Quarry", 1979), naming)
+    assert draw(plan, tmp_path).splitlines() == [
+        "",
+        "Quarry (1979)",
+        "|",
+        *file_lines,
     ]
 
 

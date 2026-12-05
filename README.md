@@ -42,7 +42,7 @@ Give `--movies` or `--tv` alone to handle one library.
 Add `--dry-run` to see the preview without the question.
 
 The preview is a folder tree. Old names are grey, new names green and skipped
-items yellow:
+items yellow. A folder made for a loose file is blue:
 
 ```
 Invented.Title.2014.1080p  ---> Invented Title (2014)
