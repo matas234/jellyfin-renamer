@@ -134,6 +134,4 @@ def build_subtitle_suffix(stem: str) -> str:
     tags = ".en" if words & {"en", "eng", "english"} else ""
     if "forced" in words:
         tags += ".forced"
-    if "sdh" in words:
-        tags += ".sdh"
     return tags
